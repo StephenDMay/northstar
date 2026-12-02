@@ -4,13 +4,14 @@ These come with Northstar. Change them here if your project works differently, a
 
 ## `/repo-setup` gets a new project going; extras are opt-in
 
-Copying the Northstar folders is the only manual step. `/repo-setup` does the rest: it checks what's in place, fills in the stack in `CLAUDE.md`, fixes `.gitignore`, and sets up whichever optional parts the developer picks — releases, Discord pings, database queries. Then it hands off to `/draft-northstar`.
+Copying the Northstar folders is the only manual step. `/repo-setup` does the rest: it checks what's in place, fills in the stack in `CLAUDE.md`, fixes `.gitignore`, and sets up whichever optional parts the developer picks — releases, Discord pings, database queries. Then, after the developer confirms, it commits the setup and pushes it to the default branch, and hands off to `/draft-northstar`.
 
 **Why:** Setup had grown to a list of manual steps, most of them checks the agent can do itself. And shipping the release workflow live meant every copy — Northstar's own repo included — started cutting releases on merge.
 
 **Constraints:**
 - Safe to re-run. It checks before it acts and only does what's missing.
-- Setup only. It never writes product docs or code, and never commits.
+- Setup only. It never writes product docs or code.
+- It commits and pushes only after the developer confirms the file list, stages exact paths (never `.env`, `scratchpad/`, or the developer's own uncommitted work), and never force-pushes. A rejected push goes to a branch and a PR instead.
 - Optional parts are off until picked. The release workflow ships as a template in `.claude/skills/repo-setup/release.yml`, not in `.github/`. Skills treat a missing piece as "off": no `release.yml` → no labels, no webhook → no ping, no `db-query.sh` → `/db-query` sets it up.
 - Secrets never go through chat. It writes empty `.env` lines; the developer pastes the values.
 

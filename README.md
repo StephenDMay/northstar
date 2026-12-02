@@ -116,13 +116,13 @@ Other skills you'll use along the way:
    - fills in the Stack section of `CLAUDE.md` (and `AGENTS.md`) from your code, or asks if there's no code yet
    - adds `.env`, `scratchpad/*.md`, and `.claude/worktrees/` to `.gitignore`
    - asks which optional parts you want (below) and sets them up
+   - shows what it will commit, and after you confirm, commits the setup and pushes it to your default branch so the repo is ready for development (`.env` and `scratchpad/` never go in)
    - ends with a table of what's done and what's left for you, like pasting a webhook URL
 
    It's safe to run again any time to check or finish a setup.
-3. Commit the setup changes.
-4. Run `/draft-northstar` to write your vision doc, then `/draft-capability` for your first capability and its roadmap.
-5. Set the current milestone in `documents/roadmaps/master.md`.
-6. Work through the roadmap with `/draft-foundation`, `/draft-spec`, `/imp`, `/utest`, `/audit`, and `/pr-create`.
+3. Run `/draft-northstar` to write your vision doc, then `/draft-capability` for your first capability and its roadmap.
+4. Set the current milestone in `documents/roadmaps/master.md`.
+5. Work through the roadmap with `/draft-foundation`, `/draft-spec`, `/imp`, `/utest`, `/audit`, and `/pr-create`.
 
 You can do any of this by hand instead. `/repo-setup` just saves the checklist.
 

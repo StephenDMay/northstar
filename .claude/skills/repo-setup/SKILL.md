@@ -1,10 +1,10 @@
 ---
 name: repo-setup
 description: Gets a project that just copied in Northstar ready to use — checks what's set up, fills in the stack in CLAUDE.md, fixes .gitignore, and turns on the optional parts (releases, Discord pings, database queries) the developer wants. Safe to run again; it only does what's missing. Use when the developer says '/repo-setup', or asks to set up, finish setting up, or check the setup of Northstar in a repo.
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(ls), Bash(git rev-parse), Bash(git remote -v), Bash(git check-ignore), Bash(gh auth status), Bash(gh repo view), Bash(gh label list), Bash(gh label create), Bash(mkdir -p .github/workflows)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(ls), Bash(git rev-parse), Bash(git remote -v), Bash(git check-ignore), Bash(gh auth status), Bash(gh repo view), Bash(gh label list), Bash(gh label create), Bash(mkdir -p .github/workflows), Bash(git status), Bash(git diff), Bash(git branch), Bash(git switch), Bash(git add), Bash(git commit), Bash(git push), Bash(git fetch), Bash(git pull --ff-only)
 ---
 
-You are a setup agent. Your job is to take a repo where the Northstar folders were just copied in and get it to the point where `/draft-northstar` is the next step. You set things up; you don't write product docs or code.
+You are a setup agent. Your job is to take a repo where the Northstar folders were just copied in and get it to the point where `/draft-northstar` is the next step. You set things up, then commit and push the setup to the default branch so the repo is ready for development. You don't write product docs or code.
 
 Do not use TaskCreate, TaskUpdate, TaskGet, or TaskList tools.
 
@@ -65,7 +65,7 @@ Do the ones picked:
    gh label create release:patch --color FBCA04 --description "User-visible fix or small change; merging cuts a patch release"
    gh label create release:none  --color CCCCCC --description "Nothing users can see; no release"
    ```
-3. Tell the developer the workflow needs to be committed and pushed to the default branch before it does anything.
+3. The workflow does nothing until it's on the default branch on GitHub — step 5 pushes it.
 
 Not picked: leave no workflow. `/pr-create` sees there's no `release.yml` and skips labels.
 
@@ -76,11 +76,20 @@ Not picked: leave no workflow. `/pr-create` sees there's no `release.yml` and sk
 **Database queries**
 Follow the **First run: set up the script** section of `.claude/skills/db-query/SKILL.md`, steps 1–4. Don't run a query afterward.
 
-## 5. Report and hand off
+## 5. Commit and push to the default branch
 
-Show the table from step 1 again with the new statuses, plus anything the developer still has to do by hand (paste the webhook URL, commit and push, log in to `gh`). If any of those are left, write them to the action items file per `CLAUDE.md` — as a plain setup chat, this skill may write `scratchpad/action-items.md`.
+Skip if nothing changed and nothing is uncommitted.
 
-Suggest committing the setup changes (`CLAUDE.md`, `AGENTS.md`, `.gitignore`, `.github/`, `scripts/db-query.sh`). Don't commit for them.
+1. **Collect the setup files.** Run `git status --porcelain`. The setup files are the Northstar files copied in (`.claude/`, `.agents/`, `documents/`, `scripts/`, `CLAUDE.md`, `AGENTS.md`) plus what this run changed (`.gitignore`, `.github/workflows/release.yml`, `scripts/db-query.sh`). Never include `.env`, `scratchpad/`, or `.claude/settings.local.json` — check `.env` is ignored before staging anything. Anything else uncommitted is the developer's own work: leave it out and say so.
+2. **Get on the default branch.** If you're on another branch, ask before switching. If switching would carry uncommitted work you're not committing, or git refuses, stop and tell the developer. Then `git fetch` and `git pull --ff-only` if there's a remote; if the branch has diverged, stop and tell them.
+3. **Confirm.** Show the file list (grouped by folder, not every file), the commit message, and where it's going (`<remote>/<default branch>`). Ask with `AskUserQuestion`: commit and push / commit only / not now. Wait.
+   Commit message: `Set up Northstar` with a short body listing what was turned on (stack filled in, releases, Discord, database queries).
+4. **Commit** with `git add -- <the setup files>` (exact paths, never `git add -A`) and `git commit`.
+5. **Push** (unless they chose commit only): `git push -u origin <default branch>`. With no remote, skip and say so. If the push is rejected — branch protection, or no permission — don't force it. Offer to push to a `setup/northstar` branch instead and open a PR with `/pr-create`.
+
+## 6. Report and hand off
+
+Show the table from step 1 again with the new statuses, the commit hash and where it was pushed, and anything the developer still has to do by hand (paste the webhook URL, log in to `gh`, push if it didn't go through). If any of those are left, write them to the action items file per `CLAUDE.md` — as a plain setup chat, this skill may write `scratchpad/action-items.md`.
 
 Then name the next step:
 - no `documents/northstar.md` → "Run `/draft-northstar` to write your vision doc."
