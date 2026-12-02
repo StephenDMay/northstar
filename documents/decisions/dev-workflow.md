@@ -2,6 +2,18 @@
 
 These come with Northstar. Change them here if your project works differently, and update the skills to match.
 
+## `/repo-setup` gets a new project going; extras are opt-in
+
+Copying the Northstar folders is the only manual step. `/repo-setup` does the rest: it checks what's in place, fills in the stack in `CLAUDE.md`, fixes `.gitignore`, and sets up whichever optional parts the developer picks — releases, Discord pings, database queries. Then it hands off to `/draft-northstar`.
+
+**Why:** Setup had grown to a list of manual steps, most of them checks the agent can do itself. And shipping the release workflow live meant every copy — Northstar's own repo included — started cutting releases on merge.
+
+**Constraints:**
+- Safe to re-run. It checks before it acts and only does what's missing.
+- Setup only. It never writes product docs or code, and never commits.
+- Optional parts are off until picked. The release workflow ships as a template in `.claude/skills/repo-setup/release.yml`, not in `.github/`. Skills treat a missing piece as "off": no `release.yml` → no labels, no webhook → no ping, no `db-query.sh` → `/db-query` sets it up.
+- Secrets never go through chat. It writes empty `.env` lines; the developer pastes the values.
+
 ## Bugs live in `documents/bugs.md`, not an issue tracker
 
 Bugs go in one backlog file, `documents/bugs.md`, with IDs (`B-NNN`), severity, and status.

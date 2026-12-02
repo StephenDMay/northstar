@@ -118,7 +118,7 @@ Every PR gets exactly one label: `release:minor`, `release:patch`, or `release:n
 2. Check it against the full diff using the bump rules in `documents/decisions/versioning.md`. The diff wins: if it shows something the spec line didn't expect, use the bump the diff warrants.
 3. No spec, or the spec is for other work: decide from the diff alone.
 
-**Opted out?** If `.github/workflows/release.yml` doesn't exist, the project doesn't do releases. Skip the label entirely (drop `--label` in step 4) and don't mention it in the report.
+**Opted out?** If `.github/workflows/release.yml` doesn't exist, releases aren't turned on (`/repo-setup` installs it). Skip the label entirely (drop `--label` in step 4) and don't mention it in the report.
 
 **Set up the labels on first use.** `gh pr create --label` fails if the label doesn't exist, so check before step 4:
 

@@ -5,7 +5,7 @@ name: Release
 # so merging is the whole release flow.
 on:
   pull_request:
-    branches: [main, master]
+    branches: [BRANCH]  # /repo-setup fills in the default branch
     types: [closed]
 
 permissions:

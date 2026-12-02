@@ -53,6 +53,7 @@ These run as slash commands in Claude Code. Codex-style agents can use them thro
 
 | Skill | Trigger | Purpose |
 |---|---|---|
+| `repo-setup` | `/repo-setup` | Get a project that just copied in Northstar ready: stack, `.gitignore`, releases, Discord, database queries |
 | `draft-northstar` | `/draft-northstar` | Write or refine the project vision doc |
 | `draft-capability` | `/draft-capability` | Write a capability doc and its roadmap |
 | `draft-foundation` | `/draft-foundation` | Work through the architecture for a capability before any code |
@@ -77,6 +78,7 @@ These run as slash commands in Claude Code. Codex-style agents can use them thro
 The main path, in order:
 
 ```
+/repo-setup             → CLAUDE.md stack, .gitignore, optional extras
 /draft-northstar        → documents/northstar.md
 /draft-capability       → documents/capabilities/<name>.md
                           documents/roadmaps/<name>.md
@@ -109,18 +111,28 @@ Other skills you'll use along the way:
 
 ## Setup
 
-1. Copy `.claude/`, `documents/`, `scripts/`, and `.github/` into your project root. If you use Codex or another tool that reads `.agents/skills`, copy `.agents/` too.
-2. Fill in `CLAUDE.md` (and `AGENTS.md`, if you use it) with your stack and conventions.
-3. Run `/draft-northstar` to write your vision doc.
-4. Run `/draft-capability` to write a capability and its roadmap.
+1. Copy `.claude/`, `documents/`, and `scripts/` into your project root. If you use Codex or another tool that reads `.agents/skills`, copy `.agents/` and `AGENTS.md` too, and copy `CLAUDE.md` either way.
+2. Run `/repo-setup`. It checks what's in place and fixes what's missing:
+   - fills in the Stack section of `CLAUDE.md` (and `AGENTS.md`) from your code, or asks if there's no code yet
+   - adds `.env`, `scratchpad/*.md`, and `.claude/worktrees/` to `.gitignore`
+   - asks which optional parts you want (below) and sets them up
+   - ends with a table of what's done and what's left for you, like pasting a webhook URL
+
+   It's safe to run again any time to check or finish a setup.
+3. Commit the setup changes.
+4. Run `/draft-northstar` to write your vision doc, then `/draft-capability` for your first capability and its roadmap.
 5. Set the current milestone in `documents/roadmaps/master.md`.
 6. Work through the roadmap with `/draft-foundation`, `/draft-spec`, `/imp`, `/utest`, `/audit`, and `/pr-create`.
 
-### Optional setup
+You can do any of this by hand instead. `/repo-setup` just saves the checklist.
 
-- **Discord pings.** `/pr-create` posts each new PR to a Discord channel through `scripts/notify-discord.sh`. Make a webhook in the channel's settings (Integrations → Webhooks) and add `DISCORD_WEBHOOK_URL=<url>` to `.env` in the project root. Keep `.env` out of git. With no webhook set, the script skips the ping and `/pr-create` tells you it did.
-- **Releases.** Each PR gets a `release:minor`, `release:patch`, or `release:none` label, and `.github/workflows/release.yml` tags a version when a `minor` or `patch` PR merges. `/pr-create` creates the labels in your GitHub repo the first time it runs, so there's nothing to set up. The bump rules are in `documents/decisions/versioning.md`. If you don't want releases, delete that file and the workflow.
-- **Database queries.** The first time you run `/db-query`, it finds your database, confirms the details with you, and writes `scripts/db-query.sh` to connect to it. It reads the connection string from `.env` (default `DATABASE_URL`). There's a ready-made PostgreSQL version; for other databases it adapts that one. Commit the script so your team and `/fleet` workers can use it.
+### Optional parts
+
+`/repo-setup` offers these. Each one works on its own, and you can skip any of them.
+
+- **Releases.** Version tags and GitHub Releases, cut automatically when a PR merges. Each PR gets a `release:minor`, `release:patch`, or `release:none` label, and a `minor` or `patch` merge tags the next version. `/repo-setup` installs `.github/workflows/release.yml` for your default branch and creates the labels. Off by default: with no workflow, `/pr-create` skips labels. The bump rules are in `documents/decisions/versioning.md`.
+- **Discord pings.** `/pr-create` posts each new PR to a Discord channel through `scripts/notify-discord.sh`. `/repo-setup` adds a `DISCORD_WEBHOOK_URL=` line to `.env` and tells you where to get the URL (channel settings → Integrations → Webhooks). You paste it in yourself, so it never goes through chat. With no webhook set, the script skips the ping and `/pr-create` says so.
+- **Database queries.** `/db-query` runs SQL against your database through `scripts/db-query.sh`. `/repo-setup` (or the first `/db-query` run) finds your database, confirms the details with you, and writes the script. It reads the connection string from `.env` (default `DATABASE_URL`). There's a ready-made PostgreSQL version; for other databases it adapts that one. Commit the script so your team and `/fleet` workers can use it.
 
 ## scratchpad/
 

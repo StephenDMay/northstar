@@ -1,0 +1,63 @@
+name: Release
+
+# Cuts a release when a PR labelled release:minor or release:patch merges to
+# the default branch. The bump is decided on the PR (see documents/decisions/versioning.md),
+# so merging is the whole release flow.
+on:
+  pull_request:
+    branches: [BRANCH]  # /repo-setup fills in the default branch
+    types: [closed]
+
+permissions:
+  contents: write
+
+# Two quick merges release one after another, so each bumps from the tag the
+# previous one made. Never cancel: a cancelled run would skip a release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.pull_request.merged == true &&
+      (contains(github.event.pull_request.labels.*.name, 'release:minor') ||
+       contains(github.event.pull_request.labels.*.name, 'release:patch'))
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          IS_MINOR: ${{ contains(github.event.pull_request.labels.*.name, 'release:minor') }}
+        run: |
+          set -euo pipefail
+
+          # Sort by version, not date, and only read v* tags.
+          LAST=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          if [ -z "$LAST" ]; then
+            NEXT=v0.1.0
+          else
+            IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+            # Drop any pre-release/build suffix on the patch part (e.g. 3-rc1).
+            PATCH=${PATCH%%[-+]*}
+            if [ "$IS_MINOR" = "true" ]; then
+              NEXT="v${MAJOR}.$((MINOR + 1)).0"
+            else
+              NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+            fi
+          fi
+          echo "Last tag: ${LAST:-none} -> next: $NEXT"
+
+          # Tag and release in one step: a tag pushed with GITHUB_TOKEN doesn't
+          # trigger other workflows, so there's no separate on-tag job to rely on.
+          ARGS=(--target "$MERGE_SHA" --generate-notes)
+          if [[ "$NEXT" == v0.* ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "$NEXT" "${ARGS[@]}"

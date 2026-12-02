@@ -1,6 +1,6 @@
 # Decision: Versioning
 
-This comes with Northstar. Change the rules here if your project releases differently, and update `/draft-spec`, `/imp`, and `/pr-create` to match. If you don't want releases at all, delete this file and `.github/workflows/release.yml`, and have `/pr-create` skip the label.
+This comes with Northstar. Releases are off until `/repo-setup` installs `.github/workflows/release.yml`; without that file, `/pr-create` skips labels and nothing gets tagged. Change the rules here if your project releases differently, and update `/draft-spec`, `/imp`, and `/pr-create` to match.
 
 ## SemVer from git tags; the PR's `release:*` label picks the bump
 
@@ -17,7 +17,7 @@ No major bumps. `v1.0.0` is tagged by hand at public launch.
 **How it flows:**
 
 - `/draft-spec` writes a `Version bump:` line in the spec. `/imp` re-checks it against what was built. `/pr-create` sets the label.
-- Each PR gets exactly one label: `release:minor`, `release:patch`, or `release:none`. `/pr-create` creates the three labels the first time it runs in a repo.
+- Each PR gets exactly one label: `release:minor`, `release:patch`, or `release:none`. `/repo-setup` creates the three labels, and `/pr-create` creates any that are missing.
 - When the spec's line and the diff disagree, the diff wins.
 - Merging a `release:minor` or `release:patch` PR runs `.github/workflows/release.yml`, which bumps the highest `v*` tag and creates the tag plus a GitHub Release with generated notes. `v0.*` releases are marked pre-release.
 
