@@ -29,6 +29,6 @@ Bugs live in `documents/bugs.md` (fix with `/squash`). Parked ideas live in `doc
 
 ## Maintenance / Tech Debt
 
-Working-but-wrong code. Broken behavior goes in `documents/bugs.md` instead.
+Tech debt big enough to need its own milestone slot. Smaller items go in `documents/tech-debt.md`; broken behavior goes in `documents/bugs.md`.
 
 ## Completed

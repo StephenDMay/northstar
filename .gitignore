@@ -2,3 +2,6 @@ scratchpad/*.md
 
 # Fleet worker worktrees
 .claude/worktrees/
+
+# Secrets (Discord webhook, database URL)
+.env

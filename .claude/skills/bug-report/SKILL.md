@@ -37,7 +37,7 @@ List the files in `documents/capabilities/` and pick the capability whose name b
 
 ## 5. Write the entry
 
-Find the highest `B-NNN` ID anywhere in `documents/bugs.md` (Open and Closed) and use the next number. Start at `B-001` if none exist.
+Find the highest `B-NNN` ID across `documents/bugs.md` and `documents/archive/bugs.md` and use the next number. Start at `B-001` if none exist.
 
 Append to the end of the `## Open` section (replace the `*(none yet)*` placeholder if present), using the format at the top of the file:
 

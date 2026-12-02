@@ -92,7 +92,7 @@ One spec covers exactly one roadmap step. This is a hard rule — the spec heade
 
    Once the themes are covered, post **"Calls I made"**: a short bullet list of the technical decisions you made on your own, each with a few words of why (e.g. "Reusing the existing HTTP retry wrapper — same pattern as the other API clients"). The developer can veto any of them. Fold any vetoes back in, then move to step 5.
 
-5. **Restate Understanding** — Echo the confirmed scope in plain terms: what the feature does, what the user sees, which big contracts change. A few bullets, no function names.
+5. **Restate Understanding** — Echo the confirmed scope in plain terms: what the feature does, what the user sees, which big contracts change. A few bullets, no function names. End with the version bump this spec warrants (`minor`, `patch`, or `none`, per the bump rules in `documents/decisions/versioning.md`) and a few words of why; it goes in the spec header. The developer can override it.
 
 6. **Analyze Data Flow** — Map end-to-end data paths (sources, transformations, calls, responses, side effects). Keep it concise — bullet points showing the request/response journey through the system.
 
@@ -123,6 +123,7 @@ Always write/update: `scratchpad/feature-spec.md` (single living file per run).
 
 **Roadmap Step:** [capability-name] / Step N — [Step title from roadmap]
 **Points:** [total] / 13
+**Version bump:** [minor | patch | none] — [few words of why]
 
 ---
 
@@ -236,3 +237,4 @@ Always write/update: `scratchpad/feature-spec.md` (single living file per run).
 - Spec size is measured in points (step 3's scale), not function count. Suggested max is 13; the developer can choose to go over. Over 13, recommend commit groups (14–26) or a roadmap split (27+ or separable phases).
 - Commit groups stay in the one spec file and one roadmap step. When a spec has them, the header `**Points:**` line shows the total plus each group, e.g. `**Points:** 21 / 13 — Commit 1: 12, Commit 2: 9`.
 - One spec = one roadmap step. The `Roadmap Step:` header line is not optional — `/imp` uses it to flip the correct roadmap checkbox when the spec is complete.
+- The `Version bump:` header line is not optional either. `/imp` re-checks it when the spec is done, and `/pr-create` turns it into the PR's `release:*` label, which decides whether merging cuts a release.

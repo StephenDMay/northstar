@@ -31,6 +31,8 @@ The skills read and write these documents:
 - `documents/roadmaps/`: step-by-step plans per capability. Each step has a `- [ ] complete` checkbox that the skills flip when it's done.
 - `documents/roadmaps/master.md`: milestones that order steps across capabilities. It mirrors the status in the per-capability roadmaps.
 - `documents/bugs.md`: the bug backlog, with `B-NNN` entries. Broken behavior only.
+- `documents/tech-debt.md`: the tech debt backlog, with `T-NNN` entries. Code that works but should be better.
+- `documents/archive/`: closed bugs and tech debt, newest on top. The backlogs hold open items only.
 - `documents/ideas.md`: feature ideas parked for later
 - `documents/decisions/`: architectural decisions that apply to the whole project
 - `<package>/DECISIONS.md`: code-level decisions for one package, like why a library was chosen or what future code in it must not do
@@ -56,16 +58,19 @@ These run as slash commands in Claude Code. Codex-style agents can use them thro
 | `draft-foundation` | `/draft-foundation` | Work through the architecture for a capability before any code |
 | `draft-spec` | `/draft-spec` | Turn a roadmap step into a point-sized spec |
 | `imp` | `/imp [step N]` | Implement the next unchecked spec item, or a specific one |
-| `audit` | `/audit` | Review the branch's changes for correctness, conventions, and security |
-| `utest` | `/utest` | Propose and write unit tests one at a time |
-| `pr-create` | `/pr-create` | Open a GitHub PR with a structured description |
-| `pr-review` | `/pr-review [PR#\|branch]` | Run the build, linters, and tests, then review the diff |
+| `audit` | `/audit [PR#\|branch]` | Run the build, linters, and tests, then review the diff and check if findings change the roadmap |
+| `utest` | `/utest [auto]` | Propose and write unit tests one at a time. `auto` skips the plan approval |
+| `pr-create` | `/pr-create [funny]` | Open a GitHub PR with a structured description and a release label. The optional word sets the tone of the Discord ping |
 | `bug-report` | `/bug-report <what broke>` | Quickly log a bug to `documents/bugs.md` |
 | `squash` | `/squash [N\|IDs\|capability]` | Triage open bugs and write a fix spec for `/imp` |
+| `debt-report` | `/debt-report <what's wrong>` | Quickly log tech debt to `documents/tech-debt.md` |
+| `tidy` | `/tidy [N\|IDs\|kind]` | Triage open tech debt and write a cleanup spec for `/imp` |
 | `ideas` | `/ideas` | Talk through feature ideas and file them in the right place |
 | `coherence` | `/coherence [full\|since <ref>\|capability]` | Check that docs, decisions, roadmaps, and code agree |
 | `catchup` | `/catchup` | Summarize recently merged PRs |
-| `fleet` | `/fleet [status]` | Run several roadmap steps at once, each in its own worktree and session |
+| `onboard` | `/onboard [agent\|capability]` | Give a newcomer (person or agent) an overview built from the live docs |
+| `db-query` | `/db-query <sql>` | Run one SQL statement against the project database. Writes need a yes first |
+| `fleet` | `/fleet [status]` | Work through `scratchpad/action-items.md`, running build items in parallel, each in its own worktree and session |
 
 ## Workflow
 
@@ -78,10 +83,9 @@ The main path, in order:
 /draft-foundation       → <package>/DECISIONS.md
 /draft-spec step N      → scratchpad/feature-spec.md
 /imp                    → code + updated roadmap + DECISIONS.md
-/audit                  → scratchpad/audit-report.md
 /utest                  → scratchpad/test-plan.md + test files
-/pr-create              → GitHub PR
-/pr-review              → scratchpad/pr-review-report.md
+/audit                  → scratchpad/audit-report.md
+/pr-create              → GitHub PR + release label
 ```
 
 Code gets written from a spec, specs come from a capability doc, and changes get reviewed before they merge.
@@ -91,22 +95,32 @@ Other skills you'll use along the way:
 ```
 /bug-report             → documents/bugs.md
 /squash                 → scratchpad/feature-spec.md (bug spec), then /imp
+/debt-report            → documents/tech-debt.md
+/tidy                   → scratchpad/feature-spec.md (debt spec), then /imp
 /ideas                  → roadmap steps, capability stubs, or documents/ideas.md
 /coherence              → scratchpad/coherence-report.md
 /catchup                → scratchpad/catchup-report.md
-/fleet                  → one worker session + PR per roadmap step, merged by the hub
+/onboard                → scratchpad/onboarding-overview.md
+/db-query               → query results in chat
+/fleet                  → one worker session + PR per build item, merged by the hub
 ```
 
-`documents/decisions/dev-workflow.md` explains why bugs, ideas, spec points, and `/fleet` work the way they do.
+`documents/decisions/dev-workflow.md` explains why bugs, tech debt, ideas, spec points, `/audit`, and `/fleet` work the way they do. `documents/decisions/versioning.md` covers releases.
 
 ## Setup
 
-1. Copy `.claude/` and `documents/` into your project root. If you use Codex or another tool that reads `.agents/skills`, copy `.agents/` too.
+1. Copy `.claude/`, `documents/`, `scripts/`, and `.github/` into your project root. If you use Codex or another tool that reads `.agents/skills`, copy `.agents/` too.
 2. Fill in `CLAUDE.md` (and `AGENTS.md`, if you use it) with your stack and conventions.
 3. Run `/draft-northstar` to write your vision doc.
 4. Run `/draft-capability` to write a capability and its roadmap.
 5. Set the current milestone in `documents/roadmaps/master.md`.
-6. Work through the roadmap with `/draft-foundation`, `/draft-spec`, `/imp`, `/audit`, `/utest`, and `/pr-create`.
+6. Work through the roadmap with `/draft-foundation`, `/draft-spec`, `/imp`, `/utest`, `/audit`, and `/pr-create`.
+
+### Optional setup
+
+- **Discord pings.** `/pr-create` posts each new PR to a Discord channel through `scripts/notify-discord.sh`. Make a webhook in the channel's settings (Integrations → Webhooks) and add `DISCORD_WEBHOOK_URL=<url>` to `.env` in the project root. Keep `.env` out of git. With no webhook set, the script skips the ping and `/pr-create` tells you it did.
+- **Releases.** Each PR gets a `release:minor`, `release:patch`, or `release:none` label, and `.github/workflows/release.yml` tags a version when a `minor` or `patch` PR merges. Create the three labels in your GitHub repo once. The bump rules are in `documents/decisions/versioning.md`. If you don't want releases, delete that file and the workflow.
+- **Database queries.** The first time you run `/db-query`, it finds your database, confirms the details with you, and writes `scripts/db-query.sh` to connect to it. It reads the connection string from `.env` (default `DATABASE_URL`). There's a ready-made PostgreSQL version; for other databases it adapts that one. Commit the script so your team and `/fleet` workers can use it.
 
 ## scratchpad/
 

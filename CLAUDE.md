@@ -19,6 +19,8 @@
 - `documents/decisions/` — cross-cutting and architectural decisions that apply project-wide
 - `documents/ideas.md` — parked feature ideas; add with `/ideas`
 - `documents/bugs.md` — bug backlog; add with `/bug-report`, fix with `/squash` → `/imp` (see `documents/decisions/dev-workflow.md`)
+- `documents/tech-debt.md` — tech debt backlog; add with `/debt-report`, fix with `/tidy` → `/imp`
+- `documents/archive/` — closed bugs and tech debt, newest on top
 
 Read the relevant capability doc before working on a feature. If there is no capability doc yet, check the northstar for alignment.
 
@@ -40,6 +42,8 @@ If a conversation produces a key decision, record it before the conversation end
 ## Action items file
 
 Whenever you propose a list of action items for the developer to do or process, also write it to `scratchpad/action-items.md`. Read the file first. If every item is checked off (or the file is missing/empty), overwrite it with the new list. If any items are still open, don't overwrite — show the developer the open items and ask whether to replace them, merge the new list in, or keep the old one. Use numbered checkboxes (`- [ ] 1. ...`) so items are easy to reference by number. Still show the list in chat as usual; the file is so the developer can track it without scrolling back.
+
+`scratchpad/action-items.md` is the main list — the developer's goal, and what `/fleet` works through. Only a plain chat session (no skill running) or `/fleet` may write it. Any other skill (`/imp`, `/audit`, `/squash`, `/draft-spec`, …) that ends up with action items never touches the main list. It writes a new file instead: `scratchpad/action-items-<skill>-<YYYYMMDD-HHMM>.md`, with a first line naming the skill, the branch, and what the items are for. Same numbered checkboxes. Tell the developer the path so they (or `/fleet`) can merge it into the main list.
 
 ## Conventions
 

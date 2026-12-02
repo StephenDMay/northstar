@@ -76,7 +76,7 @@ Write to `[package-path]/DECISIONS.md`. Use this format for each decision:
 **Constraint:** <what future code must not violate — omit if none>
 ```
 
-Group related decisions under a shared heading if appropriate. Keep each entry tight — one decision, one why, one constraint.
+Group related decisions under a shared heading if appropriate. Keep each entry tight — one decision, one why, one constraint. If the file already exists and a decision changes an entry, rewrite that entry in place; don't append a "Superseded" note.
 
 Present the file and ask: **"Does this look right? Say 'done' when ready, or let me know what to change."** Iterate until confirmed.
 

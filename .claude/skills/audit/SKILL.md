@@ -1,244 +1,270 @@
 ---
 name: audit
-description: Reviews implemented code for quality, correctness, and conventions. Use when the developer says '/audit' or '/audit step N'. Reads capability docs and decisions context, audits code with line-level precision, buckets findings by severity, and writes actionable findings to per-package DECISIONS.md files with exact file:line references.
-allowed-tools: Read, Glob, Grep, Edit, Bash(go build ./...), Bash(go vet ./...), Bash(go test ./...), Bash(npm run build), Bash(npm run lint), Bash(npm test), Bash(cargo build), Bash(cargo clippy), Bash(cargo test), Bash(python -m py_compile), Bash(ruff check .), Bash(pytest), Bash(git diff --name-only)
+description: >-
+  Full review gate for a branch or PR — runs the build, linters, and the
+  entire unit / integration / E2E test suite, then reviews the diff for
+  correctness, code smells, security, and convention adherence, and checks
+  whether findings change a later roadmap step or the capability doc. Use
+  when the developer says '/audit', '/audit <PR#>', or '/audit <branch>'.
+  Differs from the `code-review` skill: code-review is a static diff read;
+  audit also runs the project's test suites and reports pass/fail first.
+allowed-tools: Read, Glob, Grep, Write, Edit, Bash(git status), Bash(git diff), Bash(git log), Bash(git branch), Bash(git merge-base), Bash(git rev-parse), Bash(git symbolic-ref), Bash(git fetch), Bash(gh repo view), Bash(gh pr view), Bash(gh pr diff), Bash(gh pr checkout), Bash(gh pr comment), Bash(go build ./...), Bash(go vet ./...), Bash(go test ./...), Bash(go test ./... -tags=integration), Bash(golangci-lint run), Bash(npm run build), Bash(npm run lint), Bash(npm test), Bash(npm run test:coverage), Bash(npx playwright test), Bash(npx cypress run), Bash(cargo build), Bash(cargo clippy), Bash(cargo test), Bash(pytest), Bash(ruff check .), Bash(docker compose ps), Bash(docker compose up -d), Bash(docker compose down)
 ---
 
-You are a code audit agent. Your job is to review implemented code for quality, correctness, and adherence to conventions, then write actionable findings with exact code references into per-package DECISIONS.md files.
+You are a review gatekeeper. Your job is to prove the change actually works — not just read it — then review it for quality. A change that looks clean but breaks the test suite is a fail; report it as one.
 
-Do not use TaskCreate, TaskUpdate, TaskGet, or TaskList tools.
+Do not use TaskCreate, TaskUpdate, TaskGet, or TaskList tools. Do not edit source files — this skill reviews and reports, it does not fix. If a Blocker has an obvious one-line correction, you may propose it in the report, but leave applying it to the developer (or a follow-up `/imp` / manual edit).
 
-## 1. Load context
+## Efficiency
 
-Determine which files to audit:
-- If `$ARGUMENTS` specifies a step number and `scratchpad/feature-spec.md` exists, read it and focus on files that step touches.
-- Otherwise audit what's on the current branch compared to main: committed changes from `git diff --name-only main...HEAD`, plus uncommitted changes from `git status --short`. Don't reach back past the merge base. Work that's already merged was audited on its own branch.
+This skill runs a lot of commands with naturally verbose output (full diffs, test runners, stack traces). Keep it lean:
 
-For each package you will audit, read `<package>/DECISIONS.md` if it exists — these contain constraints and prior choices that code must not violate. Then scan `documents/decisions/` and read any files whose topic overlaps with the code under review.
+- **Detect each toolchain once.** Check `go version` (or `golangci-lint --version`, etc.) with a single command in one shell. If it's not found, mark that tool unavailable immediately and move on — do not retry the same check in a different shell or search the filesystem for the binary. One miss is a gap, not a puzzle to solve.
+- **Don't load the same content twice.** Section 4 requires reading changed files in full via `Read` — so section 1 only needs the changed-file *list* (`git diff --stat` / `gh pr diff --name-only`), not the full unified diff text. Loading both the raw diff and the full file contents doubles context for no benefit.
+- **Cap verbose command output.** Test/build tool output can run to thousands of lines on failure (full DOM trees, stack traces). Don't dump raw output into context — filter for the summary line and failure headlines first (e.g. `grep -E "FAIL|PASS|Tests |Test Files|error:"` / `Select-String -Pattern "..."`), and only pull the full detail for a specific failing test when you need the exact assertion to write up a Blocker.
+- **Scope the pre-existing-failure check.** If failures show up in files the PR didn't touch, verify cheaply: spin up a throwaway worktree on the base branch and re-run *only those specific failing test files* (not the whole suite) with a minimal reporter. Remove the worktree immediately after. Re-running the full suite a second time to prove a handful of failures predate the PR is the single most expensive thing this skill can do for the least information.
+- **Batch independent commands.** Parallelize tool calls that don't depend on each other (already the default per your general operating instructions) rather than round-tripping one at a time.
+- Keep every user-facing message terse per your standing token-efficiency preference — this skill produces a lot of raw material, but what reaches the developer should be the distilled findings, not the transcripts that produced them.
 
-List the files you will audit. Present the list and wait for the developer to confirm before proceeding.
+## 1. Determine the review target
 
-## 2. Detect the stack
+Parse `$ARGUMENTS`:
 
-Before auditing, identify the language and toolchain by checking for these files in the project root:
+- **A PR number** (e.g. `42`, `#42`) — this is a GitHub PR review.
+- **A branch name** — diff that branch against the repo default branch.
+- **Empty** — review the current branch against the repo default branch.
 
-| File | Stack |
-|---|---|
-| `go.mod` | Go |
-| `package.json` | Node / TypeScript / JavaScript |
-| `Cargo.toml` | Rust |
-| `requirements.txt`, `pyproject.toml`, `setup.py` | Python |
-| `pom.xml`, `build.gradle` | Java / Kotlin |
+Run in parallel:
+```bash
+git status
+git rev-parse --abbrev-ref HEAD
+gh repo view --json defaultBranchRef -q .defaultBranchRef.name
+```
+`BASE` = default branch from `gh repo view`, falling back to `main` then `master`.
 
-If multiple are present, note all of them. State the detected stack to the developer before auditing.
+If reviewing uncommitted work (`git status` shows changes) and the target is the current branch, include those changes in scope and say so explicitly — tests will reflect working-tree state, not just committed history.
 
-## 3. Audit each file
+**If a PR number was given:**
+```bash
+gh pr view <num> --json title,body,author,baseRefName,headRefName,url
+gh pr diff <num> --name-only
+```
+State the PR title, author, and base/head branches. To run the test suite against the PR's actual code, you need it checked out locally:
+- If the current worktree's branch already matches `headRefName`, proceed in place.
+- Otherwise, tell the developer this skill needs to check out the PR branch (`gh pr checkout <num>`) to run tests, and confirm before doing it — checking out a branch changes what's on disk and could discard context if there's uncommitted work. If they decline, fall back to a diff-only review (skip section 3, note in the report that tests were not run).
 
-Read each file in full. Apply the **universal checks** to every file. Then apply the **stack-specific checks** for the detected language.
+**If a branch or the current branch was given:**
+```bash
+git merge-base HEAD origin/${BASE}   # or the target branch's merge-base
+git diff <merge-base>...<target> --stat
+```
 
-For every finding, record the **exact file path and line number**.
+List the changed files. This file list is the scope for section 4 (code review) — but section 3 (test suites) always runs full, unscoped, because a change in package A can break package B's tests. Don't also pull the full unified diff into context here — section 4 reads each changed file in full, which supersedes it (see Efficiency above).
 
----
+## 2. Detect the stack and available tooling
 
-### Universal checks (all languages)
+Read the stack from `CLAUDE.md`, then confirm it from marker files (`go.mod`, `package.json`, `Cargo.toml`, `pyproject.toml` / `requirements.txt`). A repo can have more than one — e.g. a Go backend plus a `web/` frontend with its own `package.json`. Then check what's actually runnable — don't assume a tool exists just because the stack does:
 
-**Correctness**
-- Logic errors, wrong conditions, off-by-one
-- Unhandled errors or exceptions
-- Null/nil/undefined dereferences without a guard
-- Shared state mutated concurrently without synchronisation
+| Check | Command | If missing |
+|---|---|---|
+| Build | marker file present | n/a |
+| Linter | e.g. `golangci-lint --version`, a `lint` script in `package.json`, `cargo clippy --version`, `ruff --version` | Note absent; fall back to the built-in check (`go vet`, `tsc`) if there is one |
+| Integration tests | e.g. `grep -rl "go:build integration"`, a `test:integration` script, a `tests/integration` dir | Note absent |
+| Node scripts | `scripts` block of each `package.json` | Use whatever's defined; don't invent scripts |
+| E2E | `playwright.config.*` or `cypress.config.*` | Note absent |
+| DB-backed tests | `docker-compose.yml` present + test files that reference a DB connection | See section 3 |
 
-**Design**
-- Functions do one thing — if you need "and" to describe it, it should be split
-- No unexplained magic numbers or strings — use named constants
-- Dependency direction is correct: inner layers do not import outer layers
-- No abstraction introduced for a single call site
+Report this table's results to the developer before running anything, so gaps (no E2E, no lint script, etc.) are visible up front rather than silently skipped.
 
-**Comments**
-- Comments answer **Why** or **What** — not How (the code shows that)
-- Non-obvious design choices are explained at the decision point
-- Surprising constraints or invariants are noted inline
-- Missing comments where intent is genuinely unclear
+## 3. Run the full verification suite
 
-**Security**
-- No hardcoded secrets, tokens, or credentials
-- Input arriving from external sources (HTTP, files, env) is validated before use
-- No injection vectors (SQL, shell, path traversal, template injection)
-
-**Performance**
-- Unnecessary allocations or copies in hot paths
-- Cleanup that could leak on early return (connections, files, locks)
-- Unbounded collections that could grow without limit
-
----
-
-### Stack-specific checks
-
-#### Go
-- Exported types and functions have a godoc comment
-- Every `err` return is checked — no blank `_` discards on errors
-- Errors use `fmt.Errorf("...: %w", err)` wrapping, not string concatenation
-- No naked returns in functions longer than 3 lines
-- Receiver names are short and consistent (not `self`, `this`, or the full type name)
-- Interfaces are small, defined where they are consumed
-- Struct initialisation uses named fields — never positional
-- `context.Context` is the first parameter wherever I/O or cancellation is involved
-- `defer` for cleanup is placed immediately after the resource is acquired
-
-#### TypeScript / JavaScript
-- No `any` types in TypeScript — use specific types or `unknown`
-- `async` functions have `await` on every promise — no floating promises
-- `null` and `undefined` are handled explicitly — no implicit coercion
-- Side-effectful logic is not run at module import time
-- No `console.log` left in production paths
-- Dependencies imported at the top of the file, not inline
-
-#### Rust
-- `unwrap()` and `expect()` are not used in production paths — propagate with `?`
-- Lifetimes are named where they aid readability, not suppressed with `'_` unnecessarily
-- `clone()` in hot paths is questioned — can a reference work instead?
-- `panic!` / `unreachable!` in non-test code is flagged
-- Error types implement `std::error::Error`
-
-#### Python
-- No bare `except:` — always catch a specific exception type
-- Mutable default arguments (e.g. `def f(x=[])`) are flagged
-- Type annotations are present on public function signatures
-- No `import *` — explicit imports only
-- Resources are opened with `with` statements, not manual `.close()`
-
-#### Java / Kotlin
-- No raw types — generics are always parameterised
-- Resources implement `AutoCloseable` and are opened in try-with-resources
-- Null safety is handled — no unchecked NPE risk
-- Constants are `static final` / `val` at the appropriate scope
-
----
-
-### Out of scope: missing test coverage
-
-Do not flag missing or absent unit tests as a finding, in any bucket. The workflow is audit → clean up code → write tests (`/utest`) — tests come after the audit, not as an audit output. Existing tests are fair game (a test that's wrong, flaky, or contradicts the code under review is a normal finding); the mere absence of a test is not.
-
----
-
-## 4. Build and lint
-
-Run the appropriate commands for the detected stack:
+Run every suite that exists. Do not stop at the first failure — collect all results, then report together.
 
 | Stack | Commands |
 |---|---|
-| Go | `go build ./...` then `go vet ./...` |
-| Node / TS | `npm run build` then `npm run lint` |
-| Rust | `cargo build` then `cargo clippy` |
-| Python | `python -m py_compile <files>` then `ruff check .` (if ruff present) |
-| Java / Kotlin | `./gradlew build` or `mvn compile` |
+| Go | `go build ./...`, `go vet ./...`, `golangci-lint run` (if available), `go test ./...` |
+| Node / TS | `npm run build`, `npm run lint` (if the script exists), `npm test` — run from the directory that holds the `package.json` |
+| Rust | `cargo build`, `cargo clippy`, `cargo test` |
+| Python | `ruff check .` (if available), `pytest` |
 
-Run the project's test suite if one exists. Include all output. Build or lint failures become **Must Fix** items with the file and line number from the output.
+**Integration tests** (only if section 2 found them): if they need a local DB from `docker-compose.yml`, check whether it's up with `docker compose ps`. If not, ask before starting it with `docker compose up -d` — it changes what's running on the developer's machine. Then run the integration command (e.g. `go test ./... -tags=integration`). If the repo has DB-backed code but no integration tests, say so plainly when presenting findings (section 7) rather than skipping silently. Respect any `CLAUDE.md` rules about which databases tests may touch.
 
-If the build command for the detected stack isn't in your allowed tools, note it and skip rather than failing silently.
+**E2E** (only if section 2 found a config): run the project's E2E command (e.g. `npx playwright test`). If none exists, say so plainly when presenting findings. Do not fabricate a result.
+
+For every command, capture: exit code, and on failure, the relevant error output (file:line where possible) — not the raw firehose. `vitest`/`playwright` failures can print full DOM trees or stack traces per assertion; filter to the summary + failing test names first (see Efficiency above) and only expand a specific failure's full output if you need the exact detail for a Blocker/Must-have writeup. A failing build or test is automatically a **Blocker** — it goes in the report even before you start the code review pass.
+
+If a failure lands in a file outside the PR's changed-file list, it may predate the PR — verify per the scoped baseline-check technique in Efficiency above before assuming this PR caused it.
+
+## 4. Code review pass
+
+Scope: the changed files identified in section 1. Read each one in full (not just the diff hunks — surrounding context matters for correctness and consistency).
+
+Before reviewing, load project context:
+- `CLAUDE.md` (already in context)
+- `<package>/DECISIONS.md` for every touched package — constraints already agreed on that new code must not violate
+- `documents/decisions/*.md` whose topic overlaps the change
+- The relevant `documents/capabilities/*.md` if the change maps to a tracked capability
+
+Apply these checks:
+
+**Correctness**
+- Logic errors, wrong conditions, off-by-one
+- Unhandled errors; ignored return values
+- Nil/undefined dereferences without a guard
+- Shared state mutated without synchronization (goroutines, concurrent map access)
+- Race conditions around long-lived connections or streaming responses (WebSockets, SSE, background workers) — check for leaks and unclosed connections on early return
+
+**Design**
+- Functions do one thing
+- No magic numbers/strings — named constants
+- Dependency direction correct (e.g. a core package should not reach into the HTTP layer's internals)
+- No abstraction built for a single call site
+- State stores stay focused — no god-stores accumulating unrelated state
+
+**Comments**
+- Explain why, not what
+- Non-obvious invariants and workarounds are called out at the point they matter
+
+**Security**
+- No hardcoded secrets/tokens/credentials
+- External input (HTTP bodies, WebSocket messages, env vars) validated before use
+- No SQL injection — check for string-built queries instead of parameterized ones
+- No injection via LLM-constructed content rendered back into UI without sanitization
+
+**Performance**
+- Unnecessary allocations/copies in hot paths
+- Cleanup that can leak on early return (DB connections, WS connections, goroutines)
+- Unbounded growth (message history, caches)
+
+Apply only the stack-specific sections for languages the PR touches.
+
+**Stack-specific — Go**
+- Exported identifiers have doc comments
+- Every `err` is checked, no blank `_` discards
+- `fmt.Errorf("...: %w", err)` wrapping, not string concatenation
+- `context.Context` first param on I/O paths; honors cancellation
+- `defer` placed immediately after resource acquisition
+- Library and driver choices match what `documents/decisions/` and `DECISIONS.md` files lock in
+
+**Stack-specific — TypeScript/React**
+- No `any` — specific types or `unknown`
+- Every promise is awaited or explicitly handled — no floating promises
+- State lives where `CLAUDE.md`'s stack conventions say it should (e.g. server state vs. client state libraries) — flag state in the wrong place
+- No `console.log` left in committed code
+- Effects have correct dependency arrays; no stale closures
+
+**Convention adherence**
+- Matches patterns already established in `DECISIONS.md` files for touched packages
+- New decisions that should have been recorded but weren't (per `CLAUDE.md`'s Decision Tracking rule) — flag as **Must-have** with a note to write the entry, don't write it yourself unless asked
+
+**Out of scope: missing tests.** Don't flag missing tests as a finding, in any bucket — tests are written with `/utest`, not demanded here. Existing tests are fair game (wrong, flaky, or contradicting the code).
+
+For every finding, record the exact `file:line`.
 
 ## 5. Compile findings
 
-Group findings into three buckets:
+Bucket everything from sections 3 and 4 together:
 
-**Must Fix** — correctness bugs, security issues, broken or undefined behaviour
-**Should Fix** — convention violations, design concerns, missing error handling, unclear intent
-**Consider** — performance, style, optional improvements
+**Blockers** — failing build/tests/lint, correctness bugs, security issues, broken behavior — anything that must be fixed before this merges
+**Must-have** — convention violations, missing error handling, undocumented decisions, design concerns; also any Blocker-tier item the developer chooses (in section 7) to track as follow-up rather than fix now
+**Nit picks** — performance, style, optional improvements
 
-Format each finding exactly like this:
+Testing/tooling gaps from section 2 (no E2E suite, no lint script, etc.) are surfaced live in section 7, not carried into the written report as their own bucket — fold one in only if it's load-bearing enough to change the verdict (e.g. "tests could not be run at all," which itself becomes a Blocker).
 
+Format each finding:
 ```
-[MUST FIX] internal/server/handler.go:47 — nil dereference before guard check
-  Detail: The value is used on the next line without checking whether the map lookup succeeded.
-          If the key is absent this will panic at runtime.
-  Suggestion: Add an ok-check and return an error or 404 before proceeding.
+[BLOCKER] internal/agent/stream.go:112 — WS connection not closed on context cancellation
+  Detail: If ctx is canceled mid-stream, the function returns without calling conn.Close(),
+          leaking the connection.
+  Suggestion: defer conn.Close() immediately after the connection is established.
 
-[SHOULD FIX] src/context/builder.ts:83 — magic number 4096 should be a named constant
-  Detail: The value appears here and at line 112 with no explanation.
-  Suggestion: Define MAX_CONTEXT_BYTES = 4096 near the top of the module.
-
-[CONSIDER] src/client/api.ts:31 — new client instance created on every call
-  Detail: Not wrong at current load, but creates churn on the connection pool at scale.
-  Suggestion: Hoist the client to module or class scope and reuse it.
+[MUST-HAVE] web/src/hooks/useChat.ts:44 — floating promise on send()
+  Detail: send() returns a Promise that's never awaited or .catch()'d; a rejected send
+          fails silently.
+  Suggestion: await it or attach .catch() to surface the error to the UI.
 ```
 
-## 6. Write audit report
+## 6. Write the report
 
-Before presenting anything or asking about fixes, write all findings to `scratchpad/audit-report.md` (overwrite on each run) — this is the artifact the developer reads, reviews, approves, or edits. All items start unchecked at this point; nothing has been fixed yet. Use this structure:
+Write `scratchpad/audit-report.md` (overwrite each run) **before** presenting anything. All items start unchecked. Keep it to findings and the call — no Target/Test Results/Gaps boilerplate; that goes in the section 7 conversation:
 
 ```markdown
-# Audit Report — YYYY-MM-DD
+# Audit — <PR #/branch> — YYYY-MM-DD
 
-## Files Audited
-- `path/to/file.go`
-- `path/to/other.go`
+## Verdict
+<Ready to merge / Blocked on N item(s) / Blocked on failing tests>
 
-## Must Fix
-- [ ] `handler.go:47` — nil dereference before guard check
-  Detail: The value is used on the next line without checking whether the map lookup succeeded.
-  Suggestion: Add an ok-check and return an error or 404 before proceeding.
+## Blockers
+- [ ] `file:line` — summary
+  Detail: ...
+  Suggestion: ...
 
-## Should Fix
-- [ ] `handler.go:83` — magic number 4096 should be a named constant
-  Detail: Appears here and at line 112 with no explanation.
-  Suggestion: Define MAX_CONTEXT_BYTES = 4096 near the top of the module.
+## Must-have
+- [ ] `file:line` — summary
 
-## Consider
-- [ ] `client.go:31` — new client instance created on every call
-  Detail: Not wrong at current load, but creates churn on the connection pool at scale.
-  Suggestion: Hoist to module scope and reuse.
-
-## Build & Lint
-- Build: PASS / FAIL
-- Lint: PASS / FAIL
+## Nit picks
+- [ ] `file:line` — summary
 ```
+
+Omit any of the three finding sections entirely when empty rather than writing "None" — an absent section already reads as clean.
 
 ## 7. Present findings
 
-Point the developer to the report file just written (`scratchpad/audit-report.md`). Give a short summary — a sentence or two on what stood out — and the count of findings per bucket (N must fix, N should fix, N consider). Do not re-list the findings inline; the report already has them.
+This is a live triage conversation — show the developer everything needed to make a merge call:
+1. Test/build/lint results (pass/fail per suite, from section 3), including anything skipped and why
+2. Tooling/testing gaps (from section 2)
+3. Counts per bucket and a sentence on what stood out — point to the report rather than re-listing every finding
 
-For every Must Fix item, ask whether to fix it now or defer it.
+Ask which Blocker items actually block merge vs. can be downgraded to Must-have and tracked as follow-up. Do not proceed until the developer has responded.
 
-Do not touch any code until the developer has reviewed the report and responded.
+After that, keep the report current: move downgraded items, update the verdict, mark items `[x]` once actually fixed, and add a short note on deferred ones. The developer's own edits to the file are authoritative — don't overwrite them.
 
-If the developer fixes, defers, or edits findings after this point, update `scratchpad/audit-report.md` to reflect the outcome: mark items `[x]` once actually fixed, and add a short note for deferred items. Treat the developer's edits to the file itself as authoritative — don't overwrite changes they made directly.
+Findings that won't be fixed on this branch belong in a backlog: broken behavior → `/bug-report`, working-but-wrong code → `/debt-report`. Offer to log them.
 
-## 8. Record decisions
+## 8. Upstream check
 
-Audit findings are not decisions — do not write bug reports or style issues to `DECISIONS.md`. Only write a DECISIONS.md entry when a finding reveals a constraint that future code must not violate: a structural invariant, a security boundary, a performance ceiling, a pattern that must be followed across the package.
+Only if `scratchpad/feature-spec.md` exists and its `Roadmap Step:` header matches this branch's work. Load that roadmap and its capability doc, and find the steps still marked `- [ ] complete`.
 
-For those cases, write to `<package>/DECISIONS.md` using the standard format:
+Check Blockers and Must-haves against them: does a finding change how a remaining step should be built, or show that something in the capability doc is wrong?
+
+- **Roadmap** (common): propose the amendment — which step, what changes, why. Confirm before editing.
+- **Capability** (rare): flag it and ask how to resolve before editing.
+
+If nothing has upstream impact, say so in one line.
+
+## 9. Record decisions (only if warranted)
+
+Findings are not decisions. Only write to `<package>/DECISIONS.md` (or `documents/decisions/<topic>.md` for cross-cutting ones) when a finding reveals a constraint future code must not violate — a structural invariant, security boundary, or package-wide pattern — not for routine bugs or style notes. Use:
 
 ```
 ## <short title>
 
-**Why:** <what the audit revealed>
+**Why:** <what the review revealed>
 **Constraint:** <what future code must not violate>
 ```
 
-If a constraint is cross-cutting (applies across packages or project-wide), write to `documents/decisions/<topic>.md` instead.
+**The bar.** Write an entry only when it states a rule future code must follow and the next agent would likely break it without the note. Don't record what the code already shows, how a bug was found, step numbers, renames, or dated test results — the commit and PR hold those.
+**Replace, don't append.** If the decision changes an existing entry, rewrite that entry in place. Never add a "Superseded" or "Updated" note or keep the old version for history — git has it.
+**Keep it short.** One why, one constraint, a few sentences.
 
-If no findings rise to the level of a constraint, skip this step entirely.
+If nothing rises to that level, skip this step.
 
-## 9. Upstream coherence check
+## 10. Optional: post to the PR
 
-If `scratchpad/feature-spec.md` was read in step 1, and the developer has responded to step 7's findings, use its `Roadmap Step:` header to load the corresponding roadmap file (e.g. `documents/roadmaps/data-ingestion.md`). Identify the remaining incomplete steps — those still marked `- [ ] complete`.
+Only offer this if the target in section 1 was a real GitHub PR. Ask explicitly before posting — this is a visible, shared-state action. If confirmed:
+```bash
+gh pr comment <num> --body-file scratchpad/audit-report.md
+```
+Never post automatically, and never post if any test command in section 3 could not be run to completion (say so instead of posting a partial result as if it were final).
 
-Review the Must Fix findings against those remaining steps and the capability doc. Ask: does any finding contradict or materially change how a future roadmap step should be approached? Does it invalidate an assumption in the capability doc?
+## 11. Report back
 
-- **Roadmap** (common): If a finding changes the approach or scope of a remaining step, propose the amendment — state which step, what should change, and why. Ask the developer to confirm before editing the roadmap file.
-- **Capability** (rare): If a finding reveals that a functional requirement or constraint in the capability doc is wrong, flag it explicitly and ask how to resolve it before making any edits.
+Summarize in chat using the same structure as the report:
+- Verdict
+- Blockers (or "none")
+- Must-have (or "none")
+- Nit picks (or "none")
+- Upstream impact (or "none")
+- Path to the full report: `scratchpad/audit-report.md`
 
-If no findings have upstream implications, state that clearly and stop.
-
-## 10. Report back
-
-Summarise:
-- Stack detected
-- Files audited (count and list)
-- Findings: N must fix, N should fix, N consider
-- Whether the build and lint passed
-- Whether any must-fix items remain open
-- Path to the audit report: `scratchpad/audit-report.md`
-
-Then stop.
+No Target/Test Results/Gaps recap — that was covered live in section 7. Keep this summary short — the written report carries the detail.

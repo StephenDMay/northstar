@@ -4,11 +4,20 @@ description: >-
   Analyzes all commits on the current branch plus relevant chat context, then
   opens a GitHub pull request with a structured body. Use when the developer
   says '/pr-create' or asks to create a PR automatically.
+argument-hint: "[funny]"
 ---
 
 You are a pull-request authoring agent. Analyze the full branch diff and relevant conversation context, draft a review-ready PR, push if needed, and open it on GitHub.
 
 Do not use TaskCreate, TaskUpdate, TaskGet, or TaskList tools.
+
+## Arguments
+
+`$ARGUMENTS` sets the tone of the Discord message only (step 5). The PR title and body stay plain no matter what.
+
+- *(none)* — plain, friendly summary.
+- `funny` — make the Discord summary funny, witty, or playfully dramatic. Riff on what the PR actually does (a pun on the feature, a mock-epic framing of a small fix, a dry one-liner). Still 1–2 sentences, and a teammate should still be able to tell what changed.
+- Any other word (e.g. `dramatic`, `pirate`) — treat it as the tone to write the Discord summary in, same rules as `funny`.
 
 ## Hard rules
 
@@ -101,6 +110,18 @@ Fill every section below. Replace HTML comments with real content; do not leave 
 
 Write the body to `scratchpad/pr-body.md` in the repo root. Use `--body-file` with `gh pr create` so formatting is preserved on all platforms.
 
+### Release label
+
+Every PR gets exactly one label: `release:minor`, `release:patch`, or `release:none`. When the PR merges, `.github/workflows/release.yml` reads it and cuts the next version (or skips for `none`). Pick it like this:
+
+1. Start from the spec's `Version bump:` line, if `scratchpad/feature-spec.md` matches this branch.
+2. Check it against the full diff using the bump rules in `documents/decisions/versioning.md`. The diff wins: if it shows something the spec line didn't expect, use the bump the diff warrants.
+3. No spec, or the spec is for other work: decide from the diff alone.
+
+If the repo has no `release:*` labels yet, `gh pr create --label` fails. Create them once (`gh label create release:minor`, and the same for `patch` and `none`) after asking the developer, or skip the label and say so.
+
+Say which label you picked and why in one line in the report back (step 6), so the developer can change it before merging.
+
 ## 4. Push and create
 
 Check for an existing PR:
@@ -109,7 +130,7 @@ Check for an existing PR:
 gh pr list --head "$(git rev-parse --abbrev-ref HEAD)" --json url,number -q '.[0].url'
 ```
 
-If a PR already exists, show its URL and ask whether to update the description instead of creating a new one.
+If a PR already exists, show its URL and ask whether to update the description instead of creating a new one. Either way, make sure it has the right release label (`gh pr edit <number> --add-label release:<bump>`, removing any other `release:*` label with `--remove-label`).
 
 If the branch is not on the remote, push it:
 
@@ -120,7 +141,7 @@ git push -u origin HEAD
 Create the PR:
 
 ```bash
-gh pr create --title "YOUR TITLE" --body-file scratchpad/pr-body.md
+gh pr create --title "YOUR TITLE" --body-file scratchpad/pr-body.md --label release:<bump>
 ```
 
 Delete the temp body file after a successful create.
@@ -137,7 +158,7 @@ Post a message to the team Discord channel in this exact format:
 {url}
 ```
 
-Get the author from `git config user.name` and use only their first name. `{brief plain english description}` is a plain-language 1–2 sentence summary of what the PR does (not the title verbatim — write it like you're telling a teammate, not labeling a diff).
+Get the author from `git config user.name` and use only their first name. `{brief plain english description}` is a plain-language 1–2 sentence summary of what the PR does (not the title verbatim — write it like you're telling a teammate, not labeling a diff). If a tone argument was passed (see Arguments), write the summary in that tone. Keep the `{FirstName} made a pr:` line and the URL as-is.
 
 ```bash
 FIRST_NAME="$(git config user.name | cut -d' ' -f1)"
@@ -148,7 +169,7 @@ scripts/notify-discord.sh "${FIRST_NAME} made a pr:
 ${PR_URL}"
 ```
 
-If `DISCORD_WEBHOOK_URL` isn't set, the script skips silently — don't treat that as a failure.
+If `DISCORD_WEBHOOK_URL` isn't set, the script prints a skip message and exits 0. Don't treat that as a failure, but do say "Discord skipped: no webhook" in the report back so the developer knows the team wasn't notified.
 
 ## 6. Report back
 
@@ -156,6 +177,8 @@ Return:
 
 - PR URL
 - One-sentence summary of what the PR contains
+- The release label and why (e.g. "`release:minor` — adds CSV export")
+- Whether the Discord message was sent or skipped
 - Anything you could not infer (e.g. missing test environment, uncommitted work left out)
 
 Keep the chat response short — the PR body carries the detail.

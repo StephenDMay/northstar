@@ -12,7 +12,21 @@ Bugs go in one backlog file, `documents/bugs.md`, with IDs (`B-NNN`), severity, 
 
 **Why:** Keeps everything readable by the same skills that read the rest of `documents/`. An issue tracker would split the source of truth.
 
-**Constraint:** Three buckets stay separate. Broken behavior → `bugs.md`. Working-but-wrong code → master.md Maintenance (tech debt). New behavior → a roadmap step. `/squash` reroutes feature-shaped bugs to a roadmap rather than fixing them in a bug spec.
+**Constraint:** Three buckets stay separate. Broken behavior → `bugs.md`. Working-but-wrong code → `documents/tech-debt.md` (see below). New behavior → a roadmap step. `/squash` reroutes feature-shaped bugs to a roadmap rather than fixing them in a bug spec.
+
+## Tech debt lives in `documents/tech-debt.md`
+
+Working-but-wrong code (smells, slow paths, dead code, risky spots) gets its own backlog with `T-NNN` IDs, kind, impact, and status. It mirrors the bug flow:
+
+- `/debt-report` — fast capture, including findings from a code analysis or review. No fixing.
+- `/tidy` — triages open items one at a time (check it's still real → include / defer / drop), then writes one spec with a `**Debt:**` header.
+- `/imp` — runs it like a bug spec; closes each item once all its tagged action items are done.
+
+**Why:** A single master.md Maintenance list mixes small cleanups with milestone-sized work, and nothing works through it the way `/squash` works through bugs.
+
+**Archive:** `bugs.md` and `tech-debt.md` hold open items only. Closed entries move to `documents/archive/bugs.md` and `documents/archive/tech-debt.md`, newest on top, so triage skills read just the live backlog. ID lookups check both files.
+
+**Constraint:** Debt fixes don't change behavior. If a fix would change what users see, that part is a feature (roadmap step) or a bug. Debt big enough to need scheduling stays in master.md Maintenance.
 
 ## Feature ideas go through `/ideas`, parked ones live in `documents/ideas.md`
 
@@ -30,6 +44,14 @@ One skill checks that the northstar, decisions, capabilities, roadmaps, DECISION
 
 **Constraint:** Report-only. It writes `scratchpad/coherence-report.md` before presenting, and only applies direct edits the developer approves. Every other fix goes through its own workflow. The last-run marker lives in that report, which is local (scratchpad is gitignored) — a fresh clone starts with `full` or `since <ref>`.
 
+## `/audit` is the one review gate
+
+One skill reviews a branch or PR: build, lint, full test suite, then a code review against `DECISIONS.md` and project decisions. It also checks whether a finding changes a remaining roadmap step or the capability doc.
+
+**Why:** A separate code audit and PR review shared most of their checklist, scope, buckets, and decision rules, and would drift apart.
+
+**Constraint:** Review-only — it never edits source. It writes `scratchpad/audit-report.md` before presenting, then keeps it current as items are fixed or deferred. Missing tests are never a finding (`/utest` handles those).
+
 ## Spec size is measured in points, not function count
 
 Each spec action item gets a weight: 1 trivial, 2 standard, 3 new logic, 5 risky (schema, concurrency, external API, cross-package contract). Suggested max is **13 points** per spec. `/draft-spec` and `/squash` both flag specs over the max and offer a split, but the developer can proceed anyway.
@@ -40,9 +62,7 @@ Each spec action item gets a weight: 1 trivial, 2 standard, 3 new logic, 5 risky
 
 ## Parallel roadmap work runs through `/fleet`
 
-**Decided:** 2026-11-05 (from ptcg-coach, where it started 2026-10-29)
-
-`/fleet` runs in a "hub" session. It picks open steps from the current milestone that don't share files, and starts one worker session per step — each in its own git worktree off `main`, in auto mode. Each worker runs the normal `/draft-spec` → `/imp` → `/pr-review` → `/pr-create` pipeline. `/fleet status` gives one table of all workers.
+`/fleet` runs in a "hub" session. Its goal is `scratchpad/action-items.md`: every item checked off. It sorts items into build items (code) and developer items (setup, decisions, checks), picks ready build items that don't share files, and starts one worker session per item — each in its own git worktree off `main`, in auto mode. Each worker runs the normal `/draft-spec` → `/imp` → `/utest auto` → `/audit` → `/pr-create` pipeline. Workers run at a tier — `lean` (cheaper model, short spec, tests written with the code) by default, `full` for real design work, `read` for read-only tasks. `/fleet status` gives one table of all workers and the action items.
 
 **Why:** Running several steps by hand meant juggling branches and the shared `scratchpad/feature-spec.md`. Worktrees give each step its own folder, branch, and scratchpad, so they can't step on each other.
 
@@ -52,5 +72,6 @@ Each spec action item gets a weight: 1 trivial, 2 standard, 3 new logic, 5 risky
 - Workers flip their own checkboxes (spec, capability roadmap, `master.md`) and commit them with the code. The hub checks the flips and the merge state before it lets a worker open its PR.
 - The hub merges the PRs, not the workers. Once every worker has a PR up and CI is green, it asks once whether to merge, then merges them one at a time. If a PR conflicts after the one before it lands, the hub merges `origin/main` into it in a throwaway worktree, keeps the `[x]` on checkbox-only conflicts, pushes, waits for CI, and merges. Any other conflict skips that PR and goes to the developer.
 - The hub symlinks the main checkout's `.env` and `.claude/settings.local.json` into each worktree at launch. Both are gitignored, so worktrees don't get them. Symlink, not copy, so there's one file of secrets. They must be linked before the worker starts, so on CLI the hub makes the worktree itself instead of `claude --bg -w`.
+- Only the hub writes `scratchpad/action-items.md`. Any other skill or worker that ends up with items writes `scratchpad/action-items-<skill>-<YYYYMMDD-HHMM>.md` instead; the hub offers to merge those at the PR gate.
 - Design passes and capability drafts are not fleet work — they're conversations.
 - The hub picks a launcher at the start: desktop session tools, then herdr if the hub is inside herdr (`HERDR_ENV=1`), then plain CLI background sessions. Plan, the PR gate, and status work the same in all three; only launch, watching, and status differ.

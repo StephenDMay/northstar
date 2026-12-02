@@ -18,7 +18,7 @@ Higher wins when two sources disagree, unless the lower one is newer and records
 5. `documents/roadmaps/master.md` — milestone grouping; mirrors per-capability status
 6. `<package>/DECISIONS.md` — code-level constraints
 7. Code — what actually exists
-8. `CLAUDE.md`, `documents/bugs.md`, `documents/ideas.md`, project memory — working notes; must match the above
+8. `CLAUDE.md`, `documents/bugs.md`, `documents/tech-debt.md`, `documents/ideas.md`, project memory — working notes; must match the above
 
 For **built behavior**, code is the ground truth: if a doc says X is built and the code doesn't have it, the doc is wrong (or the code regressed — say which looks likelier).
 
@@ -66,7 +66,7 @@ These are cheap, so they cover all docs in every mode.
 
 **S7 DECISIONS.md coverage.** Code packages (directories with source files) and no `DECISIONS.md` → Info.
 
-**S8 Backlogs.** In `documents/bugs.md`: duplicate IDs; entries with `in spec` status when `scratchpad/feature-spec.md` doesn't list them in a `Bugs:` header; closed entries left under `## Open`. Open `blocker` bugs → list them under the current milestone (named in master's `**Current milestone:**` line).
+**S8 Backlogs.** In `documents/bugs.md`: duplicate IDs (counting `documents/archive/bugs.md`); entries with `in spec` status when `scratchpad/feature-spec.md` doesn't list them in a `Bugs:` header; entries with a `**Closed:**` line still in the backlog (should be in the archive). Open `blocker` bugs → list them under the current milestone (named in master's `**Current milestone:**` line). Same checks for `documents/tech-debt.md`, with `Debt:` in place of `Bugs:` and `documents/archive/tech-debt.md` as its archive.
 
 ## 3. Semantic checks
 
@@ -112,7 +112,7 @@ Spawn one subagent per non-stub capability, all in one message so they run in pa
 > [BROKEN|DRIFT|INFO] <check id> <file:line or doc § section>
 > What: <one sentence>
 > Evidence: <file:line or quote that contradicts it>
-> Fix: <which workflow, from: direct edit | ask developer | /draft-capability | /draft-northstar | /ideas | /draft-spec | /bug-report | tech debt | /audit | memory>
+> Fix: <which workflow, from: direct edit | ask developer | /draft-capability | /draft-northstar | /ideas | /draft-spec | /bug-report | /debt-report | /audit | memory>
 > ```
 >
 > If you find nothing, return `NO FINDINGS`.
@@ -137,7 +137,7 @@ While they run, do the structural checks (step 2) and cross-cutting checks (X1�
 | Work discovered that's on no roadmap | **/ideas** |
 | A roadmap step is ready and blocking the milestone | **/draft-spec** |
 | Code breaks a decision and the behavior is broken | **/bug-report** |
-| Code breaks a decision but works | **tech debt** — a master Maintenance entry |
+| Code breaks a decision but works | **/debt-report** |
 | Code quality concern beyond a single constraint | **/audit** |
 | Memory contradicts or duplicates docs | **memory** — update or delete the entry |
 

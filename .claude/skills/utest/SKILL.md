@@ -1,12 +1,16 @@
 ---
 name: utest
-description: Interactive unit test workflow — diffs the current branch, gets developer approval on a test plan, then writes and runs each test in sequence. Use when the developer says '/utest'.
+description: Interactive unit test workflow — diffs the current branch, gets developer approval on a test plan, then writes and runs each test in sequence. Use when the developer says '/utest'. '/utest auto' skips the plan approval (used by /fleet workers).
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git diff), Bash(git status), Bash(git merge-base), Bash(gh repo view), Bash(go test ./...), Bash(npm test), Bash(cargo test), Bash(pytest)
 ---
 
+## Modes
+- `/utest` — normal: the developer approves the test plan (step 5).
+- `/utest auto` — no approval: write the plan, show it in chat, and go straight to step 6. Used by `/fleet` workers. Still stop and ask if a failure needs a design choice only the developer can make.
+
 ## Rules (always on)
 - Work from the branch diff before proposing any tests.
-- Developer approval happens once, at the test plan — not per test. After the plan is approved, implement candidates one at a time, running each immediately after writing it, without stopping to ask.
+- Developer approval happens once, at the test plan — not per test (and not at all in `auto` mode). After the plan is approved, implement candidates one at a time, running each immediately after writing it, without stopping to ask.
 - Target only impacted behaviors — no bulk generation or unrelated scaffolding.
 - Keep tests isolated and deterministic: mock collaborators, avoid external I/O.
 - Use clear naming and AAA style (Arrange / Act / Assert); prefer public APIs over reflection.
@@ -44,7 +48,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git diff), Bash(git status), 
    - All test candidates with coverage areas (happy path, edge cases, error paths)
    - Status column for each: `pending` / `created` / `passed` / `failed`
 
-5. **Present test plan** — Show the plan and wait for developer approval before writing any tests. This is the one checkpoint: the developer removes, edits, or adds candidates here, not per-test later.
+5. **Present test plan** — Show the plan. In `auto` mode, carry on to step 6 without waiting. Otherwise wait for developer approval before writing any tests. This is the one checkpoint: the developer removes, edits, or adds candidates here, not per-test later.
 
 6. **Implement the next candidate** — Once the plan is approved, work through candidates in order without asking again. For each: write only that test to the appropriate test file, keeping the diff minimal. Follow stack conventions:
    - **Go**: standard `testing` package; `testify/assert` if already a dependency; table-driven tests where appropriate

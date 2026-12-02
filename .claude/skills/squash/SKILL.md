@@ -48,8 +48,8 @@ Wait for the answer before moving to the next bug.
 
 - **Include** — add its items to the spec plan.
 - **Defer** — leave it open, move on. If you learned something useful (root cause, file:line), offer to add a `- **Notes:**` line to the entry.
-- **Won't fix** — ask for a one-line reason. Move the entry to `## Closed` with `- **Closed:** YYYY-MM-DD — won't fix: <reason>`.
-- **Feature** — it's new behavior, not broken behavior. Propose a roadmap step (capability, step title, one-paragraph description) to add to the matching `documents/roadmaps/<capability>.md`. On confirm, add it and move the bug entry to `## Closed` with `- **Closed:** YYYY-MM-DD — moved to <capability> Step N`. If no capability fits, note it for the next planning session and leave the bug open.
+- **Won't fix** — ask for a one-line reason. Then move the entry from `documents/bugs.md` to the top of `documents/archive/bugs.md` (under the `---`, replacing `*(none yet)*` if present), drop its `**Status:**` line, and add `- **Closed:** YYYY-MM-DD — won't fix: <reason>`.
+- **Feature** — it's new behavior, not broken behavior. Propose a roadmap step (capability, step title, one-paragraph description) to add to the matching `documents/roadmaps/<capability>.md`. On confirm, add it, then move the entry from `documents/bugs.md` to the top of `documents/archive/bugs.md` (under the `---`, replacing `*(none yet)*` if present), drop its `**Status:**` line, and add `- **Closed:** YYYY-MM-DD — moved to <capability> Step N`. If no capability fits, note it for the next planning session and leave the bug open.
 
 **Stop the loop when** the bug cap is reached, the queue is empty, or including the next bug would push the total past 13 points. In the last case, say so and ask: include it anyway, or stop here? The developer can go over the max.
 

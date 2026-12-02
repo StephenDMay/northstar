@@ -35,6 +35,27 @@ if [ $# -lt 1 ] || [ -z "$1" ]; then
   exit 1
 fi
 
-payload=$(printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps({"content": sys.stdin.read()}))')
+# Build the JSON body in plain bash. No python3: on Windows it's often the
+# Microsoft Store stub, which fails and silently drops the notification.
+json_escape() {
+  local s="$1"
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
+  s=${s//$'\t'/\\t}
+  # Other control characters aren't legal in a JSON string; drop them.
+  printf '%s' "$s" | LC_ALL=C tr -d '\000-\010\013\014\016-\037'
+}
 
-curl -sf -X POST -H "Content-Type: application/json" -d "$payload" "$DISCORD_WEBHOOK_URL" > /dev/null
+payload=$(printf '{"content":"%s"}' "$(json_escape "$1")")
+
+if [ "${NOTIFY_DISCORD_DRY_RUN:-}" = 1 ]; then
+  printf '%s\n' "$payload"
+  exit 0
+fi
+
+# Send the body on stdin, not as an argument: on Windows, curl's arguments
+# go through the ANSI code page, which turns UTF-8 (é, —, ✓) into invalid
+# bytes and Discord answers 400.
+printf '%s' "$payload" | curl -sf -X POST -H "Content-Type: application/json; charset=utf-8" --data-binary @- "$DISCORD_WEBHOOK_URL" > /dev/null
