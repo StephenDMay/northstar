@@ -118,7 +118,23 @@ Every PR gets exactly one label: `release:minor`, `release:patch`, or `release:n
 2. Check it against the full diff using the bump rules in `documents/decisions/versioning.md`. The diff wins: if it shows something the spec line didn't expect, use the bump the diff warrants.
 3. No spec, or the spec is for other work: decide from the diff alone.
 
-If the repo has no `release:*` labels yet, `gh pr create --label` fails. Create them once (`gh label create release:minor`, and the same for `patch` and `none`) after asking the developer, or skip the label and say so.
+**Opted out?** If `.github/workflows/release.yml` doesn't exist, the project doesn't do releases. Skip the label entirely (drop `--label` in step 4) and don't mention it in the report.
+
+**Set up the labels on first use.** `gh pr create --label` fails if the label doesn't exist, so check before step 4:
+
+```bash
+gh label list --search "release:" --json name -q '.[].name'
+```
+
+Create any of the three that are missing, without asking — it's a one-time setup the project opted into by keeping the workflow:
+
+```bash
+gh label create release:minor --color 0E8A16 --description "New user-visible feature; merging cuts a minor release"
+gh label create release:patch --color FBCA04 --description "User-visible fix or small change; merging cuts a patch release"
+gh label create release:none  --color CCCCCC --description "Nothing users can see; no release"
+```
+
+Say "Set up release labels" in the report back when you create any. If creating fails (e.g. no permission on the repo), skip the label on this PR and tell the developer why.
 
 Say which label you picked and why in one line in the report back (step 6), so the developer can change it before merging.
 

@@ -119,7 +119,7 @@ Other skills you'll use along the way:
 ### Optional setup
 
 - **Discord pings.** `/pr-create` posts each new PR to a Discord channel through `scripts/notify-discord.sh`. Make a webhook in the channel's settings (Integrations → Webhooks) and add `DISCORD_WEBHOOK_URL=<url>` to `.env` in the project root. Keep `.env` out of git. With no webhook set, the script skips the ping and `/pr-create` tells you it did.
-- **Releases.** Each PR gets a `release:minor`, `release:patch`, or `release:none` label, and `.github/workflows/release.yml` tags a version when a `minor` or `patch` PR merges. Create the three labels in your GitHub repo once. The bump rules are in `documents/decisions/versioning.md`. If you don't want releases, delete that file and the workflow.
+- **Releases.** Each PR gets a `release:minor`, `release:patch`, or `release:none` label, and `.github/workflows/release.yml` tags a version when a `minor` or `patch` PR merges. `/pr-create` creates the labels in your GitHub repo the first time it runs, so there's nothing to set up. The bump rules are in `documents/decisions/versioning.md`. If you don't want releases, delete that file and the workflow.
 - **Database queries.** The first time you run `/db-query`, it finds your database, confirms the details with you, and writes `scripts/db-query.sh` to connect to it. It reads the connection string from `.env` (default `DATABASE_URL`). There's a ready-made PostgreSQL version; for other databases it adapts that one. Commit the script so your team and `/fleet` workers can use it.
 
 ## scratchpad/

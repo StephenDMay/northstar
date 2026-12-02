@@ -17,7 +17,7 @@ No major bumps. `v1.0.0` is tagged by hand at public launch.
 **How it flows:**
 
 - `/draft-spec` writes a `Version bump:` line in the spec. `/imp` re-checks it against what was built. `/pr-create` sets the label.
-- Each PR gets exactly one label: `release:minor`, `release:patch`, or `release:none`. Create the three labels in the GitHub repo once.
+- Each PR gets exactly one label: `release:minor`, `release:patch`, or `release:none`. `/pr-create` creates the three labels the first time it runs in a repo.
 - When the spec's line and the diff disagree, the diff wins.
 - Merging a `release:minor` or `release:patch` PR runs `.github/workflows/release.yml`, which bumps the highest `v*` tag and creates the tag plus a GitHub Release with generated notes. `v0.*` releases are marked pre-release.
 
